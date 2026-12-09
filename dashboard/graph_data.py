@@ -19,6 +19,32 @@ def _env_path(name: str, default: str = "") -> str:
     return os.path.expanduser(value) if value else ""
 
 
+def hidden_pairs() -> set[frozenset]:
+    """Pairs of agents whose Mail lines the graph does not draw, from a local list.
+
+    The list (AGENTSTACK_GRAPH_HIDDEN_PAIRS, else $AGENTSTACK_HOME/state/graph-hidden-pairs.json)
+    is JSON: [["NameA", "NameB"], ...]. A missing or unreadable list hides nothing, and the
+    Mail itself is untouched: only the line between the two goes."""
+    home = _env_path("AGENTSTACK_HOME", "~/.agentstack")
+    path = _env_path("AGENTSTACK_GRAPH_HIDDEN_PAIRS", os.path.join(home, "state", "graph-hidden-pairs.json"))
+    try:
+        with open(path, encoding="utf-8") as handle:
+            listed = json.load(handle)
+    except (OSError, ValueError):
+        return set()
+    if not isinstance(listed, list):
+        return set()
+    return {frozenset(pair) for pair in listed
+            if isinstance(pair, list) and len(pair) == 2 and all(isinstance(name, str) and name for name in pair)}
+
+
+def without_hidden_pairs(edges: list[dict], pairs: set[frozenset]) -> list[dict]:
+    """The edges that do not join a hidden pair, in either direction."""
+    if not pairs:
+        return edges
+    return [edge for edge in edges if frozenset((edge.get("source"), edge.get("target"))) not in pairs]
+
+
 def _listener_mail_db() -> str:
     """Return the SQLite file opened by the configured live mail listener.
 
@@ -340,7 +366,8 @@ def mobile_mail_metadata(
     ''', [*args, event_limit + 1]).fetchall()
     invalid = int(con.execute(cte + 'SELECT COUNT(*) FROM delivery WHERE event_at IS NULL',
                               [project_id]).fetchone()[0])
-    edges = [dict(zip(('source','target','kind','count','last_ts'), row)) for row in edge_rows[:10000]]
+    edges = without_hidden_pairs([dict(zip(('source','target','kind','count','last_ts'), row)) for row in edge_rows[:10000]],
+                                 hidden_pairs())
     events = []
     for message_id, recipient_id, source, target, kind, event_at in timeline[:event_limit]:
         # Stable per-recipient-row key: does not expose Mail's internal ids.
@@ -721,6 +748,7 @@ def build_graph(*, connection: sqlite3.Connection | None = None, lineage_only: b
                 }
                 for r in cur.fetchall()
             ]
+            edges = without_hidden_pairs(edges, hidden_pairs())
 
         if lineage is not None:
             return {**lineage, "nodes": nodes, "edges": edges}
