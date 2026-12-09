@@ -1421,9 +1421,14 @@ def _claude_notice_rows(height, start):
     using only those rows shrank a 400-character Japanese notice to a
     24-character preview.  Keep the measured minimum, cap the growth, and
     still use the larger current space when the pane already has it.
+
+    A short window lowers that minimum: Claude drew five composer rows in a
+    78x20 window (a phone viewer resizes the pane to its own grid), so a
+    six-row notice scrolled its head out of view and could no longer be
+    confirmed or submitted.
     """
     current = max(0, height - start)
-    room = min(CLAUDE_NOTICE_MIN_ROWS, max(0, height - 4))
+    room = min(CLAUDE_NOTICE_MIN_ROWS, max(0, height - 4), max(1, height // 4))
     return min(CLAUDE_NOTICE_MAX_ROWS, max(current, room))
 
 

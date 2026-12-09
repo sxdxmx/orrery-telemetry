@@ -1888,6 +1888,23 @@ def test_claude_keeps_a_400_character_japanese_mail_long_at_85_columns(monkeypat
     assert result == 'accepted' and not waits and pasted == [short]
 
 
+def test_claude_notice_fits_the_five_composer_rows_of_a_20_row_window():
+    submission = runpy.run_path(str(ROOT / 'bin/lib/pane_submission.py'))
+    rows = submission['_claude_notice_rows']
+    # A phone viewer resized the pane to 78x20. Claude drew five composer rows,
+    # so this six-row notice scrolled its head away and stayed unsubmitted.
+    assert rows(20, 16) == 5
+    assert rows(24, 20) == 6 and rows(32, 28) == 6
+    notice = ('ORRERY Mail notification: message #8452 from SenderOne [normal]: '
+              '@ReceiverTwo [done] 2×2の読み方・x_y判定・用語集の見直し（qa-review）. '
+              'Body preview: #8451（qa-review）の確認を終え、本文を '
+              '`/Users/example/sample/audit/work/SenderOne_review/BOARD_REVIEW_2026.md` '
+              'に置きました（A4 約 1 枚）。 ... Call the ORRERY Mail fetch_inbox tool to read the rest.')
+    fits = submission['_claude_notice_fits']
+    assert fits(SimpleNamespace(claude_notice_size=(78, 6), claude_bottom_visible=True), notice)
+    assert not fits(SimpleNamespace(claude_notice_size=(78, rows(20, 16)), claude_bottom_visible=True), notice)
+
+
 def test_claude_shortens_the_subject_of_a_bodyless_notice_to_fit(monkeypatch, tmp_path):
     submission = runpy.run_path(str(ROOT / 'bin/lib/pane_submission.py'))
     head = 'ORRERY Mail notification: message #44060 from Sender [high]: '
