@@ -494,6 +494,23 @@ def test_native_paste_summary_for_each_editor(editor):
         assert not submission['ready'](view, text + '\n🧪')
 
 
+@pytest.mark.parametrize('colored', [False, True])
+def test_codex_paste_summary_drawn_under_no_color(colored):
+    """Under NO_COLOR Codex keeps bold and dim but draws the paste summary unstyled."""
+    submission = runpy.run_path(str(ROOT / 'bin/lib/pane_submission.py'))
+    text = 'ORRERY Mail notification: message from Fixture [normal]: ' + '長い通知です。' * 200
+    summary = f'[Pasted Content {len(text)} chars]'
+    model = '\x1b[36mfixture-model\x1b[0m' if colored else 'fixture-model'
+    rows = ['• \x1b[2mWorking\x1b[0m \x1b[2m(19s • \x1b[0;1mesc\x1b[0;2m to interrupt)\x1b[0m', '', '',
+            f'\x1b[1m›\x1b[0m {summary}', '', f'  {model} xhigh · ~/fixture', '  \x1b[1mtab\x1b[0m to queue message']
+    metadata = f'/tmp/fixture.sock\t100\t%1\t200\t3\t0\t{2 + len(summary)}\t1\tcodex'
+    view = submission['frame'](metadata, rows, '%1')
+    assert view.editor == 'codex' and view.codex_queue_hint
+    # On a colored screen the same unstyled text could be typed, not pasted.
+    assert submission['ready'](view, text) is not colored
+    assert not submission['ready'](view, text + '。')
+
+
 def test_watcher_confirms_a_long_dsh_notice_from_its_visible_end():
     submission = runpy.run_path(str(ROOT / 'bin/lib/pane_submission.py'))
     body = ('Several words wrapped in the dsh editor. ' * 60)[:2000]

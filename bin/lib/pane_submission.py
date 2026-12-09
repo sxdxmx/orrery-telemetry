@@ -133,6 +133,7 @@ AGY_WORKING = re.compile(r'^[\u2800-\u28ff]\s+Working(?:…|\.\.\.)$')
 CODEX_WORKING = re.compile(r'^• (?:Working|Compacting context) \(.*\besc to interrupt\b')
 CODEX_PASTE = re.compile(r'\[PastedContent([1-9][0-9]{0,8})chars\]')
 CODEX_PASTE_STYLE = re.compile(r'\x1b\[(?:36|38;5;6)m(?=\[Pasted)')
+COLOR_SGR = {*range(30, 39), *range(40, 49), *range(90, 98), *range(100, 108)}
 CODEX_QUEUE_HINT = 'tab to queue message'
 CODEX_CONTEXT_FOOTER = re.compile(r'(?:Context (?:100|[1-9]?\d)% (?:left|used)|(?:100|[1-9]?\d)% context left)')
 CODEX_EFFORT_FOOTER = re.compile(
@@ -741,6 +742,16 @@ def _claude_compacting(above, footer):
     return bool(rows and CLAUDE_COMPACTING.fullmatch(rows[-1].strip()))
 
 
+def _monochrome(lines):
+    """Codex under NO_COLOR keeps bold and dim but draws no color."""
+    for row in lines:
+        for sgr in SGR.findall(row):
+            for code in re.split('[;:]', sgr[2:-1]):
+                if code.isdigit() and int(code) in COLOR_SGR:
+                    return False
+    return True
+
+
 def frame(metadata, lines, pane):
     fields = metadata.split('\t')
     state = fields.pop() if len(fields) == 13 else None
@@ -933,7 +944,8 @@ def _frame(fields, lines, pane, *, size=None):
                 draft=''
         # A caret at the beginning of a multiline draft isn't an empty editor.
         # Check the lower edge or a recognized footer before accepting it.
-        codex_queue_hint = glyph in ('›', '»') and bool(tail and tail[0].startswith(CODEX_QUEUE_HINT))
+        # A configured status line sits between the editor and the hint.
+        codex_queue_hint = glyph in ('›', '»') and any(row.startswith(CODEX_QUEUE_HINT) for row in tail[:2])
         footer=tail and (codex_queue_hint or tail[0].startswith(('? for shortcuts','← for agents','⏵','⏸')))
         if glyph in ('›', '»') and tail and not footer:
             footer = (any(CODEX_CONTEXT_FOOTER.fullmatch(part.strip()) for part in tail[0].split('·'))
@@ -959,7 +971,7 @@ def _frame(fields, lines, pane, *, size=None):
                         and any(CLAUDE_EXPAND_PASTE.fullmatch(row) for row in tail[1:]) else None)
         sized_paste = None
         dsh_paste = None
-        if editor == 'codex' and CODEX_PASTE_STYLE.search(lines[start]):
+        if editor == 'codex' and (CODEX_PASTE_STYLE.search(lines[start]) or _monochrome(lines)):
             sized_paste = CODEX_PASTE.fullmatch(''.join(draft.split()))
         elif editor == 'agy':
             sized_paste = AGY_PASTE.fullmatch(draft)
