@@ -1434,7 +1434,9 @@ exec bash -c '
         "health_check", "health_check", "unretire_agent",
     ]
     _, resumed_path, resumed_id, resumed_home, _ = resumed.stdout.splitlines()[-5:]
-    assert resumed_home == str(source_home)
+    # A resumed CLI gets the same bound-proxy home as its start: the shared
+    # home's plugin binds only Codex Desktop sessions.
+    assert resumed_home == codex_home
     assert resumed_path == launch_path
     assert resumed_id and resumed_id != launch_id
     resume_launch = json.loads(Path(resumed_path).read_text(encoding="utf-8"))
