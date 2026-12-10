@@ -115,20 +115,17 @@ class ThinTests(unittest.TestCase):
     def inserted(self, document):
         return [entry for row in self.rows(thin.generate(document)) for entry in row.get('insert', [])]
 
-    def test_parentless_agent_gets_the_schedule_service(self):
+    def test_parentless_and_child_agents_get_the_schedule_service(self):
         plugin = self.integration / 'schedule_session.mjs'
-        entries = {entry['id']: entry for entry in self.inserted(self.doc)}
-        self.assertEqual(entries['orrery-schedule']['name'], '@deepseek-ai/dsh-schedule')
-        self.assertEqual(entries['orrery-schedule-session']['name'], str(plugin))
-        self.assertEqual(entries['orrery-schedule-session']['config'], {'runtime': str(self.runtime)})
+        for document in (self.doc, {**self.doc, 'parent_agent': 'ParentA'}):
+            with self.subTest(parent=document.get('parent_agent')):
+                entries = {entry['id']: entry for entry in self.inserted(document)}
+                self.assertEqual(entries['orrery-schedule']['name'], '@deepseek-ai/dsh-schedule')
+                self.assertEqual(entries['orrery-schedule-session']['name'], str(plugin))
+                self.assertEqual(entries['orrery-schedule-session']['config'], {'runtime': str(self.runtime)})
         plugin.unlink()
         with self.assertRaisesRegex(ValueError, '^schedule_adapter_unavailable$'):
             thin.generate(self.doc)
-
-    def test_child_agent_keeps_the_composition_without_schedule(self):
-        ids = [entry['id'] for entry in self.inserted({**self.doc, 'parent_agent': 'ParentA'})]
-        self.assertNotIn('orrery-schedule', ids)
-        self.assertNotIn('orrery-schedule-session', ids)
 
     def test_bundled_skills_are_linked_into_native_skills(self):
         shutil.copytree(ROOT / 'skills', self.product / 'skills')
