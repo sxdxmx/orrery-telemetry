@@ -441,6 +441,18 @@ def generate(document):
                            else backend['keychain'])}},
             {'id': 'orrery-tools', 'name': str(facts['plugin']), 'config': guard_config}, *facts['mcp_rows']]},
     ]
+    # The presets' reminder tools (schedule_*) wait for the Host `schedule`
+    # service, which only the Web composition mounts. A parentless agent gets
+    # it; its Session controller would pull in the Web transport, so reminders
+    # go through our live-Session adapter instead.
+    if not document.get('parent_agent'):
+        schedule_plugin = facts['root'] / 'integrations/dsh/schedule_session.mjs'
+        if not schedule_plugin.is_file():
+            raise ValueError('schedule_adapter_unavailable')
+        rows.append({'insert': [
+            {'id': 'orrery-schedule-session', 'name': str(schedule_plugin),
+             'config': {'runtime': str(facts['runtime'])}},
+            {'id': 'orrery-schedule', 'name': '@deepseek-ai/dsh-schedule'}]})
     if approval_mode == 'auto-review':
         rows.append({'insert': [{'id': 'auto-review', 'name': AUTO_REVIEW_PACKAGE}]})
     if skill_roots:

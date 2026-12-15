@@ -25,7 +25,7 @@ class ThinTests(unittest.TestCase):
         self.product = self.root / 'product'
         self.integration = self.product / 'integrations/dsh'
         self.integration.mkdir(parents=True)
-        for plugin in ('orrery_tools.mjs', 'keychain_credentials.mjs'):
+        for plugin in ('orrery_tools.mjs', 'keychain_credentials.mjs', 'schedule_session.mjs'):
             # Static validation must not execute a plugin, even a broken one.
             (self.integration / plugin).write_text('throw new Error("MUST_NOT_IMPORT")')
         self.node = self.root / 'fixed-node'
@@ -111,6 +111,24 @@ class ThinTests(unittest.TestCase):
         self.assertIs(rows['session-log-deepseek']['config']['enabled'], False)
         self.assertIs(rows['plugin-package-inventory-deepseek']['config']['enabled'], False)
         self.assertEqual(rows['llm-deepseek']['config']['baseURL'], 'https://opencode.ai/inference/go/anthropic')
+
+    def inserted(self, document):
+        return [entry for row in self.rows(thin.generate(document)) for entry in row.get('insert', [])]
+
+    def test_parentless_agent_gets_the_schedule_service(self):
+        plugin = self.integration / 'schedule_session.mjs'
+        entries = {entry['id']: entry for entry in self.inserted(self.doc)}
+        self.assertEqual(entries['orrery-schedule']['name'], '@deepseek-ai/dsh-schedule')
+        self.assertEqual(entries['orrery-schedule-session']['name'], str(plugin))
+        self.assertEqual(entries['orrery-schedule-session']['config'], {'runtime': str(self.runtime)})
+        plugin.unlink()
+        with self.assertRaisesRegex(ValueError, '^schedule_adapter_unavailable$'):
+            thin.generate(self.doc)
+
+    def test_child_agent_keeps_the_composition_without_schedule(self):
+        ids = [entry['id'] for entry in self.inserted({**self.doc, 'parent_agent': 'ParentA'})]
+        self.assertNotIn('orrery-schedule', ids)
+        self.assertNotIn('orrery-schedule-session', ids)
 
     def test_bundled_skills_are_linked_into_native_skills(self):
         shutil.copytree(ROOT / 'skills', self.product / 'skills')
