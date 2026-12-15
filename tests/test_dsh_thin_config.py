@@ -554,6 +554,27 @@ class ThinTests(unittest.TestCase):
         provider = next(row['config'] for row in self.rows(plan) if row.get('id') == 'llm-deepseek')
         self.assertEqual(provider['models'][0]['contextWindow'], 64000)
 
+    def test_a_connection_can_declare_a_share_of_the_server_context(self):
+        manifest = thin.read(self.manifest)
+        manifest['backends']['strata'] = {'model_source': 'server', 'urls': ['https://fixture.invalid/v1'],
+                                          'context_ratio': 0.4}
+        thin.save(self.manifest, manifest)
+        doc = {**self.doc, 'model': 'model', 'url_index': 0, 'server_url': 'https://fixture.invalid/v1'}
+        for metadata, expected in (({'n_ctx': 1000000}, 400000), ({'n_ctx': 500000}, 200000), ({}, 25600)):
+            plan = thin.generate({**doc, 'server_context': metadata})
+            provider = next(row['config'] for row in self.rows(plan) if row.get('id') == 'llm-deepseek')
+            self.assertEqual(provider['models'][0]['contextWindow'], expected)
+        patches = [row for group in self.rows(thin.generate({**doc, 'server_context': {'n_ctx': 1000000}}))
+                   for row in group.get('insert', []) if row.get('name') == '@deepseek-harness-tui/dsh-tui/preset-patch']
+        policy = patches[0]['config']['config']['compaction-basic']['modelPolicies'][0]
+        self.assertEqual(policy['headroomTokens'], 40000)
+        for bad in (0, 0.01, 1.5, '0.4', True, None):
+            with self.subTest(ratio=bad):
+                manifest['backends']['strata']['context_ratio'] = bad
+                thin.save(self.manifest, manifest)
+                with self.assertRaisesRegex(ValueError, 'invalid_context_ratio'):
+                    thin.generate({**doc, 'server_context': {'n_ctx': 1000000}})
+
     def test_compaction_does_not_guess_fixed_model_budget(self):
         plan = thin.generate(self.doc)
         self.assertEqual(plan['compaction'], {'policy': 'native_default', 'reason': 'missing_or_invalid_budget'})

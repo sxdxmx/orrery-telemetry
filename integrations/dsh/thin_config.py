@@ -178,6 +178,15 @@ def validate_input(document):
         backend = read(backend_file)['backends'][backend_id]
         if dynamic or go:
             context, _ = SERVER_MODELS['context'](metadata, {'meta': document.get('server_context')})
+            # dsh's token meter can count far fewer tokens than the server does
+            # (about 2.4x fewer for Japanese-heavy conversations), so with the
+            # server's full window it would reach the provider's limit before it
+            # compacts. "context_ratio" declares only that share of the window.
+            if 'context_ratio' in metadata:
+                ratio = metadata['context_ratio']
+                if type(ratio) not in (int, float) or not 0.05 <= ratio <= 1:
+                    raise ValueError('invalid_context_ratio')
+                context = int(context * ratio)
             base = SERVER_MODELS['api_base'](selected_url)
             if context < 16:
                 raise ValueError('invalid_compaction_context')
