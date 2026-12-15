@@ -113,6 +113,13 @@ def validate_input(document):
             raise ValueError('connection_kind_changed')
         dynamic = SERVER_MODELS['dynamic'](metadata)
         go = metadata.get('model_source') == CONNECTIONS['GO_MODEL_SOURCE']
+        # DeepSeek's request extensions (session log, plugin inventory) are
+        # meant for DeepSeek's own API. Go rejects them; another Messages
+        # server (e.g. a relayed provider) can turn them off with
+        # "deepseek_extensions": false on its connection.
+        if 'deepseek_extensions' in metadata and type(metadata['deepseek_extensions']) is not bool:
+            raise ValueError('invalid_deepseek_extensions')
+        extensions = not go and metadata.get('deepseek_extensions', True)
         if go:
             SERVER_MODELS['model_id'](document['model'])
             selected_url = CONNECTIONS['GO_INFERENCE']['dsh']
@@ -224,6 +231,7 @@ def validate_input(document):
                     node=node, runtime=runtime, entry=entry, plugin=plugin,
                     credential_plugin=credential_plugin, helper=helper, mcp_rows=rows,
                     credential_ref=credential_ref, reader_command=reader_command, opencode_go=go,
+                    deepseek_extensions=extensions,
                     credential_context=credential_context, approval_mode=approval_mode)
     except (KeyError, TypeError, OSError, json.JSONDecodeError):
         raise ValueError('invalid_configuration') from None
@@ -430,7 +438,8 @@ def generate(document):
         {'id': 'credentials', 'disabled': True},
         {'id': 'working-activity', 'disabled': True},
         *({'id': plugin, 'config': {'enabled': False}}
-          for plugin in ('session-log-deepseek', 'plugin-package-inventory-deepseek') if facts['opencode_go']),
+          for plugin in ('session-log-deepseek', 'plugin-package-inventory-deepseek')
+          if not facts['deepseek_extensions']),
         {'id': 'llm-deepseek', 'inject': ['llm', 'credentials'], 'config': provider},
         {'id': 'agent-default-model', 'config': route},
         {'id': 'dsh-tui', 'config': tui},

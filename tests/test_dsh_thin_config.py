@@ -112,6 +112,18 @@ class ThinTests(unittest.TestCase):
         self.assertIs(rows['plugin-package-inventory-deepseek']['config']['enabled'], False)
         self.assertEqual(rows['llm-deepseek']['config']['baseURL'], 'https://opencode.ai/inference/go/anthropic')
 
+    def test_a_connection_can_turn_the_deepseek_extensions_off(self):
+        manifest = thin.read(self.manifest)
+        manifest['backends']['strata']['deepseek_extensions'] = False
+        thin.save(self.manifest, manifest)
+        rows = {row['id']: row for row in self.rows(thin.generate(self.doc)) if 'id' in row}
+        self.assertIs(rows['session-log-deepseek']['config']['enabled'], False)
+        self.assertIs(rows['plugin-package-inventory-deepseek']['config']['enabled'], False)
+        manifest['backends']['strata']['deepseek_extensions'] = 'no'
+        thin.save(self.manifest, manifest)
+        with self.assertRaises(ValueError):
+            thin.generate(self.doc)
+
     def inserted(self, document):
         return [entry for row in self.rows(thin.generate(document)) for entry in row.get('insert', [])]
 
