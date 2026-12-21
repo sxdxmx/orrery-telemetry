@@ -33,7 +33,12 @@ INTERVAL, MAX_AGE, MAX_ATTEMPTS = 5, 120, 3
 PEER_INTERVAL = 30  # How often to ask about the agents on the other computers.
 MACHINE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z')
 NAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]{0,95}\Z')
-ENDPOINT = re.compile(r'https://fcm\.googleapis\.com/(?:fcm/send|wp)/[A-Za-z0-9_:-]{16,1024}\Z')
+# Exact push-service hosts only: Google FCM (Android Chrome) and Apple's
+# *.push.apple.com (iOS/iPadOS 16.4+ Home Screen web apps, e.g.
+# web.push.apple.com). One lowercase DNS label before push.apple.com; no
+# port, userinfo, query or fragment. SafeTransport still requires public DNS.
+ENDPOINT = re.compile(r'https://(?:fcm\.googleapis\.com/(?:fcm/send|wp)/[A-Za-z0-9_:-]{16,1024}'
+                      r'|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.push\.apple\.com/[A-Za-z0-9_-]{16,1024})\Z')
 
 
 class PushError(ValueError):

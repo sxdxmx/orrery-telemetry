@@ -27,7 +27,12 @@ self.addEventListener('notificationclick',event=>{
  event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
   const existing=windows.find(c=>{const u=new URL(c.url);return u.origin===destination.origin&&u.pathname==='/';});
-  if(existing){await existing.navigate(destination.href);await existing.focus();}
-  else await self.clients.openWindow(destination.href);
+  // iOS Home Screen apps may list a window this worker cannot navigate;
+  // fall back to opening the destination instead of dropping the tap.
+  if(existing){
+   let moved=false;try{await existing.navigate(destination.href);moved=true;}catch(_){}
+   if(moved){try{await existing.focus();}catch(_){}return;}
+  }
+  await self.clients.openWindow(destination.href);
  })());
 });

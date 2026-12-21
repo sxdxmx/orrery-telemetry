@@ -52,7 +52,7 @@ async function open(name){
  close();agent=name;current=states.get(name)||defaults();sub=null;available=false;busy=true;message='Checking this phone…';
  panel=make('dialog','push-sheet');panel.setAttribute('aria-label','Agent notifications');document.body.append(panel);panel.addEventListener('cancel',e=>{e.preventDefault();close();});draw();panel.showModal();const own=panel;
  try{
-  if(!supported()){message='Use Android Chrome over HTTPS to enable notifications.';return;}
+  if(!supported()){message='On iPhone or iPad, add ORRERY to the Home Screen and open it from there. On Android, use Chrome over HTTPS.';return;}
   let v=await state(name);
   // The computer is still fetching its notification parts, and then its reader restarts once.
   for(let n=0;n<90&&v.reason==='push_preparing'&&panel===own;n++){
@@ -60,7 +60,7 @@ async function open(name){
    await new Promise(done=>setTimeout(done,2000));if(panel===own)v=await state(name).catch(()=>v);
   }
   if(panel!==own)return;available=v.available;current=v.state;sub=v.sub;updateBells(name,current);
-  message=!available?'Notifications are not ready on this computer. Check its internet connection, then turn Phone access off and on in its Settings.':Notification.permission==='denied'?'Notifications are blocked. Allow ORRERY in Chrome’s site settings.':'';
+  message=!available?'Notifications are not ready on this computer. Check its internet connection, then turn Phone access off and on in its Settings.':Notification.permission==='denied'?'Notifications are blocked. Allow ORRERY in Chrome’s site settings, or on iPhone in Settings › Notifications › ORRERY.':'';
  }catch(e){message=e&&{roster_timeout:BUSY_MSG,roster_unavailable:BUSY_MSG,request_timeout:TIMEOUT_MSG}[e.message]||'Could not check notifications. Check the connection and try again.';}
  finally{if(panel===own){busy=false;draw();}}
 }
@@ -69,7 +69,7 @@ async function enablePhone(){
  // Invoke directly in this click, before the first await.
  const permission=Notification.requestPermission();busy=true;message='Waiting for notification permission…';draw();
  try{
-  if(await permission!=='granted'){message='Notifications were not allowed. You can enable them in Chrome’s site settings.';return;}
+  if(await permission!=='granted'){message='Notifications were not allowed. You can enable them in Chrome’s site settings, or on iPhone in Settings › Notifications › ORRERY.';return;}
   if(panel!==own)return;
   const key=await request('key',{});const registration=await navigator.serviceWorker.register('/push-sw.js',{scope:'/'});
   await navigator.serviceWorker.ready;

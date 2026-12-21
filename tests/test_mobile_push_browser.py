@@ -205,9 +205,14 @@ def test_service_worker_only_notifies_and_clicks_same_origin(tmp_path):
       assert.equal(opened[0],'https://fixture.example.ts.net:9443/#notify=SampleAgent');
       self.clients.matchAll=async()=>[{url:'https://fixture.example.ts.net:9443/',navigate:async u=>navigation.push(u),focus:async()=>{}}];
       handlers.notificationclick({notification:{data:{agent:'SampleAgent'},close(){}},waitUntil:p=>pending=p});await pending;
-      assert.equal(navigation.length,1);assert(!handlers.fetch);
+      assert.equal(navigation.length,1);assert(!handlers.fetch);assert.equal(opened.length,1);
+      // iOS Home Screen: an uncontrolled window rejects navigate(); open instead.
+      self.clients.matchAll=async()=>[{url:'https://fixture.example.ts.net:9443/',navigate:async()=>{throw new TypeError('uncontrolled')},focus:async()=>{}}];
+      handlers.notificationclick({notification:{data:{kind:'sticker'},close(){}},waitUntil:p=>pending=p});await pending;
+      assert.equal(opened.length,2);assert.equal(opened[1],'https://fixture.example.ts.net:9443/#stickers');
       handlers.notificationclick({notification:{data:{agent:'https://evil.test'},close(){}},waitUntil:p=>pending=p});
-      assert.equal(opened.length,1);
+      assert.equal(opened.length,2);
+      self.clients.matchAll=async()=>[{url:'https://fixture.example.ts.net:9443/',navigate:async u=>navigation.push(u),focus:async()=>{}}];
       handlers.push({data:{json:()=>({title:'Agent@laptop',kind:'sticker',body:'Question',tag:'c'.repeat(32),agent:'SampleAgent',machine:'laptop'})},waitUntil:p=>pending=p});await pending;
       handlers.notificationclick({notification:{data:shown.pop()[1].data,close(){}},waitUntil:p=>pending=p});await pending;
       assert.equal(navigation.pop(),'https://fixture.example.ts.net:9443/#notify=SampleAgent@laptop');
