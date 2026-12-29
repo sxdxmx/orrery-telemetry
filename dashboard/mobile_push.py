@@ -31,7 +31,12 @@ MAX_JSON = 16384
 MAX_DEVICES, MAX_AGENTS, MAX_PENDING, MAX_SENT = 8, 128, 64, 512
 INTERVAL, MAX_AGE, MAX_ATTEMPTS = 5, 120, 3
 NAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]{0,95}\Z')
-ENDPOINT = re.compile(r'https://fcm\.googleapis\.com/(?:fcm/send|wp)/[A-Za-z0-9_:-]{16,1024}\Z')
+# Exact push-service hosts only: Google FCM (Android Chrome) and Apple's
+# *.push.apple.com (iOS/iPadOS 16.4+ Home Screen web apps, e.g.
+# web.push.apple.com). One lowercase DNS label before push.apple.com; no
+# port, userinfo, query or fragment. SafeTransport still requires public DNS.
+ENDPOINT = re.compile(r'https://(?:fcm\.googleapis\.com/(?:fcm/send|wp)/[A-Za-z0-9_:-]{16,1024}'
+                      r'|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.push\.apple\.com/[A-Za-z0-9_-]{16,1024})\Z')
 
 
 class PushError(ValueError):

@@ -206,6 +206,78 @@ def test_endpoint_cannot_choose_host_port_scheme_query_or_user(url):
     with pytest.raises(push.PushError):push.subscription(sub)
 
 
+APPLE='https://web.push.apple.com/'+'QmFzZTY0dXJs_-'*4
+
+
+def test_apple_web_push_endpoint_is_accepted():
+    _,sub=recipient();sub['endpoint']=APPLE
+    assert push.subscription(sub)['endpoint']==APPLE
+
+
+@pytest.mark.parametrize('url',[
+    'http://web.push.apple.com/'+'a'*40,
+    'https://web.push.apple.com.evil.example/'+'a'*40,
+    'https://push.apple.com.evil.example/'+'a'*40,
+    'https://evilpush.apple.com/'+'a'*40,
+    'https://web.evilpush.apple.com/'+'a'*40,
+    'https://a.web.push.apple.com/'+'a'*40,
+    'https://push.apple.com/'+'a'*40,
+    'https://web.push.apple.com/',
+    'https://web.push.apple.com/short',
+    'https://web.push.apple.com:444/'+'a'*40,
+    'https://user@web.push.apple.com/'+'a'*40,
+    'https://web.push.apple.com/'+'a'*40+'?q=x',
+    'https://web.push.apple.com/'+'a'*40+'#x',
+    'https://web.push.apple.com/a/'+'a'*40,
+    'https://WEB.PUSH.APPLE.COM/'+'a'*40,
+    'https://17.0.0.1/'+'a'*40,
+    'https://[2620:149::1]/'+'a'*40,
+    'https://web.push.apple.com/'+'a'*40+'\n',
+])
+def test_apple_endpoint_rejects_lookalikes_scheme_ip_and_extras(url):
+    _,sub=recipient();sub['endpoint']=url
+    with pytest.raises(push.PushError):push.subscription(sub)
+    with pytest.raises(push.PushError):push.SafeTransport().post(url,headers={},data=b'')
+
+
+@pytest.mark.parametrize('addresses',[['127.0.0.1'],['10.0.0.1'],['169.254.169.254'],['::1'],['fd00::1'],['8.8.8.8','192.168.1.1']])
+def test_apple_host_must_resolve_only_public(monkeypatch,addresses):
+    monkeypatch.setattr(push.socket,'getaddrinfo',lambda *_args,**_kw:[(2,1,6,'',(a,443)) for a in addresses])
+    monkeypatch.setattr(push.socket,'create_connection',lambda *_args,**_kw:pytest.fail('socket opened'))
+    with pytest.raises(push.PushError):push.SafeTransport().post(APPLE,headers={},data=b'')
+
+
+def test_apple_public_ip_is_pinned_tls_uses_apple_name_and_redirect_is_not_followed(monkeypatch):
+    calls=[]
+    monkeypatch.setenv('HTTPS_PROXY','https://evil.test')
+    monkeypatch.setattr(push.socket,'getaddrinfo',lambda host,*_a,**_k:calls.append(('dns',host)) or [(2,1,6,'',('17.188.143.1',443))])
+    monkeypatch.setattr(push.socket,'create_connection',lambda address,**kw:calls.append(address) or SimpleNamespace(close=lambda:None))
+    monkeypatch.setattr(push.ssl,'create_default_context',lambda:SimpleNamespace(wrap_socket=lambda raw,server_hostname:calls.append(server_hostname) or raw))
+    sent={}
+    def request(self,method,path,**k):sent.update(method=method,path=path,host=self.host);self.connect()
+    monkeypatch.setattr(push.http.client.HTTPSConnection,'request',request)
+    monkeypatch.setattr(push.http.client.HTTPSConnection,'getresponse',lambda self:SimpleNamespace(status=301,read=lambda n:b''))
+    code=push.SafeTransport().post(APPLE,headers={},data=b'').status_code
+    assert code==301
+    assert calls==[('dns','web.push.apple.com'),('17.188.143.1',443),'web.push.apple.com']
+    assert sent==dict(method='POST',path='/'+'QmFzZTY0dXJs_-'*4,host='web.push.apple.com')
+
+
+def test_apple_vapid_audience_is_apple_origin_with_no_network(env,monkeypatch):
+    pytest.importorskip('pywebpush')
+    _,sub=recipient();sub['endpoint']=APPLE;captured={}
+    def post(self,url,**kwargs):captured.update(kwargs,url=url);return SimpleNamespace(status_code=201,text='',headers={})
+    monkeypatch.setattr(push.SafeTransport,'post',post)
+    payload=dict(title='Fixture',body='A result.',agent='SampleAgent',tag='a'*32)
+    assert push.publish(sub,payload,env.service.root/'vapid.pem','mailto:'+env.service.owner)==201
+    auth=next(v for k,v in captured['headers'].items() if k.lower()=='authorization')
+    token=auth.split()[1].split(',')[0].removeprefix('t=')
+    claims=json.loads(base64.urlsafe_b64decode(token.split('.')[1]+'=='))
+    assert captured['url']==APPLE and claims['aud']=='https://web.push.apple.com'
+    assert claims['sub']=='mailto:'+env.service.owner and claims['exp']-time.time()<=24*3600
+    assert {k.lower():v for k,v in captured['headers'].items()}['ttl']==str(push.MAX_AGE)
+
+
 @pytest.mark.parametrize('addresses',[['127.0.0.1'],['10.0.0.1'],['169.254.169.254'],['::1'],['224.0.0.1'],['8.8.8.8','192.168.1.1']])
 def test_even_allowed_provider_dns_must_resolve_only_public(monkeypatch,addresses):
     monkeypatch.setattr(push.socket,'getaddrinfo',lambda *_args,**_kw:[(2,1,6,'',(a,443)) for a in addresses])
